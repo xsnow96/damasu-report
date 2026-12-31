@@ -126,6 +126,13 @@ svg { display: block; width: 100%; height: auto; overflow: visible; }
 svg text { font-family: var(--font); }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 12.5px; color: var(--muted); }
 .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; vertical-align: -2px; margin-right: 6px; }
+.trend-controls { display: flex; flex-wrap: wrap; gap: 6px; }
+.trend-controls button { appearance: none; border: 1px solid var(--line); background: var(--paper); color: var(--muted); border-radius: 999px; padding: 6px 10px; font: 600 12.5px var(--font); cursor: pointer; }
+.trend-controls button i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; vertical-align: 0; }
+.trend-controls button:hover { border-color: var(--accent); color: var(--accent); }
+.trend-controls button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.trend-controls button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.trend-controls button[data-person="전체"][aria-pressed="true"] { background: var(--fg); border-color: var(--fg); color: var(--paper); }
 .source { color: var(--muted); font-size: 12px; }
 
 .qs { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 6px; }
@@ -193,14 +200,13 @@ footer.end { border-top: 1px solid var(--line); padding-top: 28px; }
       <figure>
         <figcaption>
           <span class="t">경기별 갯수/이닝과 통산 평균</span>
-          <span class="s">실선은 각 경기 결과를 날짜순으로 연결하고, 점선은 그 사람의 통산 Average입니다. 마우스를 올리거나 키보드로 포커스하면 해당 사람의 선을 강조합니다.</span>
+          <span class="s">실선은 각 경기 결과를 날짜순으로 연결하고, 점선은 그 사람의 통산 Average입니다.</span>
         </figcaption>
-        <div class="legend"><span><i style="background:var(--p1)"></i>최석우</span><span><i style="background:var(--p2)"></i>김지훈</span><span><i style="background:var(--p3)"></i>임재균</span><span><i style="background:var(--p4)"></i>김인수</span></div>
+        <div class="trend-controls" id="trend-controls" aria-label="그래프에 표시할 사람 선택"></div>
         <div id="trend"></div>
         <div class="source">자료: 점수판 앱 백업 2026-12-31 · 끝난 46경기</div>
       </figure>
       <ul class="points">
-        <li>최근 5경기 평균은 최석우 0.547, 김지훈 0.406, 임재균 0.329, 김인수 0.380입니다. 통산 평균과 달리 최근에는 김인수가 임재균보다 높습니다.</li>
         <li>김인수는 최근 10경기 Average가 처음 10경기보다 0.096 높아졌습니다. 최석우는 두 구간의 차이가 가장 작습니다(−0.016).</li>
         <li>김인수의 최고 경기 기록은 12-28의 8 / 6이닝(1.333), 최저는 12-29의 −1 / 28이닝(−0.036)입니다.</li>
       </ul>
@@ -362,6 +368,23 @@ const sgn = v => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(3);
   const path = pts => pts.map((r, i) => `${i ? 'L' : 'M'}${x(r.date).toFixed(1)},${y(r.v).toFixed(1)}`).join(' ');
   const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': '네 사람의 경기별 갯수/이닝과 통산 평균' }, box);
   const series = [];
+
+  const controlBox = document.getElementById('trend-controls');
+  const choices = [['전체', null], ...people.map(([name]) => [name, name])];
+  for (const [label, person] of choices) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.person = label;
+    button.setAttribute('aria-pressed', person === null ? 'true' : 'false');
+    if (person) {
+      const dot = document.createElement('i');
+      dot.style.background = people.find(([name]) => name === person)[1];
+      button.appendChild(dot);
+    }
+    button.appendChild(document.createTextNode(label));
+    controlBox.appendChild(button);
+  }
+
   for (const v of [0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4]) {
     el('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: 'var(--line)', 'stroke-width': 1 }, svg);
     txt(svg, L - 8, y(v) + 4, v.toFixed(1), { 'text-anchor': 'end', 'font-size': 11, fill: 'var(--muted)' });
@@ -378,7 +401,6 @@ const sgn = v => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(3);
     const mean = DATA.base[n].m;
     const group = el('g', {
       'data-person': n,
-      tabindex: 0,
       role: 'group',
       'aria-label': `${n}: 경기별 결과와 통산 평균 ${f3(mean)}`,
     }, svg);
@@ -400,35 +422,35 @@ const sgn = v => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(3);
       'pointer-events': 'stroke',
     }, group);
 
-    for (const r of pts) {
-      const point = el('circle', {
-        cx: x(r.date), cy: y(r.v), r: 2.5, fill: col, 'fill-opacity': 0.8,
-      }, group);
-      tip(point, `${n} ${r.date.slice(5)} · 갯수/이닝 ${f3(r.v)} · 다마수 ${r.target}`);
-    }
-
     const label = txt(group, W - R + 12, y(mean) + 4, `${n} 평균 ${f3(mean)}`, {
       'font-size': 11.5, 'font-weight': 600, fill: 'var(--fg)',
     });
     label.setAttribute('data-average-label', n);
   }
 
-  const highlight = name => {
+  const selectPerson = name => {
+    const all = name === '전체';
     for (const { group, name: person } of series) {
-      const active = !name || name === person;
-      group.setAttribute('opacity', active ? 1 : 0.16);
+      const visible = all || name === person;
+      group.style.display = visible ? '' : 'none';
       const result = group.querySelector('path:not([pointer-events])');
       const average = group.querySelector('line');
-      result.setAttribute('stroke-width', active && name ? 3.5 : 2);
-      average.setAttribute('stroke-width', active && name ? 2.5 : 1.5);
+      result.setAttribute('stroke-width', all ? 2 : 3.5);
+      average.setAttribute('stroke-width', all ? 1.5 : 2.5);
+      const label = group.querySelector('[data-average-label]');
+      if (label) label.style.display = all || name === person ? '' : 'none';
     }
+    for (const button of controlBox.querySelectorAll('button')) {
+      button.setAttribute('aria-pressed', button.dataset.person === name ? 'true' : 'false');
+    }
+    svg.setAttribute('aria-label', all
+      ? '네 사람의 경기별 갯수/이닝과 통산 평균 비교'
+      : `${name}의 경기별 갯수/이닝과 통산 평균`);
   };
-  for (const { group, name } of series) {
-    group.addEventListener('pointerenter', () => highlight(name));
-    group.addEventListener('pointerleave', () => highlight(null));
-    group.addEventListener('focus', () => highlight(name));
-    group.addEventListener('blur', () => highlight(null));
+  for (const button of controlBox.querySelectorAll('button')) {
+    button.addEventListener('click', () => selectPerson(button.dataset.person));
   }
+  selectPerson('전체');
 })();
 
 // 순위 비율 막대
